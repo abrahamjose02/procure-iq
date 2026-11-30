@@ -3,4 +3,3 @@
 Seven mandatory AI deliverables: structured document extraction, permission-aware RAG, legacy MCP, human-in-loop agent, evaluation harness, cost dashboard, private enterprise deployment. Each requires tests, business rules, measured results and documentation. No committed dates.
 
 ---
-Status: Draft v0.1 · 2026-11-30 · Proposed requirements; not customer-validated.

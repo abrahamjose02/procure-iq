@@ -19,4 +19,4 @@
 | RAG | Retrieval-augmented generation |
 
 ---
-Status: Draft v0.1 · 2026-11-30 · Proposed requirements; not customer-validated.
+
