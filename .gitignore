@@ -1,0 +1,35 @@
+# Node.js
+node_modules/
+dist/
+.next/
+coverage/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Operating system
+.DS_Store
+
+# Logs
+*.log
+
+# Sensitive data
+data/private/
+uploads/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
