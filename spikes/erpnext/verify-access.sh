@@ -1,0 +1,100 @@
+#!/bin/bash
+set +x
+set -eu
+set -o pipefail
+export LC_ALL=C
+cd "$(dirname "$0")"
+fail() { printf '%s\n' "$2" >&2; exit "$1"; }
+config_error() { fail 2 'Invalid or missing private configuration'; }
+command -v jq >/dev/null && command -v curl >/dev/null || fail 2 'Require jq and curl'
+[[ -f .env && ! -L .env && -O .env ]] || config_error
+mode=$(stat -f '%Lp' .env 2>/dev/null || stat -c '%a' .env) || config_error
+[[ $mode == 600 ]] || config_error
+
+# Parse literal values only. Never source a file or export credentials.
+unset token_key token_secret base expected supplier line value body reply
+seen=' '
+while IFS= read -r line || [[ -n $line ]]; do
+  case $line in ''|'#'*) continue ;; *=*) ;; *) config_error ;; esac
+  name=${line%%=*}
+  value=${line#*=}
+  [[ -n $value && $seen != *" $name "* && $value != *[[:cntrl:]]* ]] || config_error
+  case $name in
+    ERPNEXT_BASE_URL) base=$value ;;
+    ERPNEXT_API_KEY) token_key=$value ;;
+    ERPNEXT_API_SECRET) token_secret=$value ;;
+    ERPNEXT_EXPECTED_USER) expected=$value ;;
+    ERPNEXT_SUPPLIER_ID) supplier=$value ;;
+    *) config_error ;;
+  esac
+  seen="$seen$name "
+done < .env
+unset line value
+[[ ${base:-} == http://localhost:8080 || ${base:-} == http://127.0.0.1:8080 ]] || config_error
+[[ ${token_key:-} =~ ^[a-zA-Z0-9_-]+$ && ${token_secret:-} =~ ^[a-zA-Z0-9_-]+$ ]] || config_error
+[[ ${expected:-} =~ ^[^[:space:]@]+@[^[:space:]@]+$ && -n ${supplier:-} && $supplier != . && $supplier != .. && $supplier != */* ]] || config_error
+
+# Response stays in memory. Only the check label and HTTP code are printed.
+request() {
+  local reply rc kind
+  reply=$(printf 'Authorization: token %s:%s\n' "$token_key" "$token_secret" |
+    curl -q --silent --noproxy '*' --proto '=http' --resolve localhost:8080:127.0.0.1 \
+      --connect-timeout 3 --max-time 10 --max-filesize 1048576 --header @- \
+      --header 'Accept: application/json' --write-out '\n%{http_code}' "$base/api/$2" 2>/dev/null) || {
+        rc=$?
+        case $rc in
+          28) fail 7 'Request timed out' ;;
+          63) fail 8 'Oversized response' ;;
+          *) fail 6 'Transport failure' ;;
+        esac
+      }
+  status=${reply##*$'\n'}
+  body=${reply%$'\n'*}
+  [[ $status =~ ^[1-5][0-9][0-9]$ ]] || fail 8 'Invalid HTTP status'
+  printf '%s HTTP %s\n' "$1" "$status"
+  [[ $status != 3* ]] || fail 9 'Redirect refused'
+  kind=$(printf '%s' "$body" | jq -ser '
+    if length == 1 and (.[0]|type == "object") then
+      (.[0].exc_type // "none") | strings
+    else error("shape") end' 2>/dev/null) || fail 8 'Invalid JSON or response shape'
+  if [[ $status == 4* ]]; then
+    case $kind in
+      AuthenticationError) fail 3 'Authentication rejected' ;;
+      PermissionError) fail 4 'Permission denied' ;;
+      DoesNotExistError) fail 5 'Record missing' ;;
+    esac
+  fi
+  [[ $status == 2* && $kind == none ]] || fail 9 'Unclassified ERP response'
+  printf '%s' "$body" | jq -e 'has("exception") or has("exc") or has("error") or has("exc_type")' >/dev/null && fail 8 'Unexpected error envelope'
+  return 0
+}
+encode() { jq -nr --arg id "$1" '$id|@uri'; }
+identity() {
+  request identity method/frappe.auth.get_logged_user
+  printf '%s' "$body" | jq -e '.message | type == "string" and length > 0' >/dev/null || fail 8 'Invalid identity response'
+  printf '%s' "$body" | jq -e --arg user "$expected" '.message == $user' >/dev/null || fail 3 'Unexpected identity'
+}
+
+case ${1:-read} in
+  read)
+    identity
+    request supplier "resource/Supplier/$(encode "$supplier")"
+    printf '%s' "$body" | jq -e --arg id "$supplier" '
+      .data | .doctype == "Supplier" and .name == $id and
+      .supplier_name == "TechSource Solutions Pvt Ltd" and .disabled == 0' 2>/dev/null ||
+      fail 8 'Unexpected or disabled supplier'
+    echo 'Authorized supplier verified' ;;
+  invalid)
+    token_secret="invalid_erp01_probe"
+    identity
+    fail 10 'Invalid credential unexpectedly accepted' ;;
+  denied)
+    identity
+    request restricted "resource/Company/$(encode 'Apex Manufacturing Pvt Ltd')"
+    fail 10 'Restricted request succeeded' ;;
+  missing)
+    identity
+    request missing resource/Supplier/PROCUREIQ-NONEXISTENT-ERP01
+    fail 10 'Missing-record request succeeded' ;;
+  *) fail 2 'Usage: verify-access.sh [read|invalid|denied|missing]' ;;
+esac
