@@ -81,7 +81,7 @@ case ${1:-read} in
     request supplier "resource/Supplier/$(encode "$supplier")"
     printf '%s' "$body" | jq -e --arg id "$supplier" '
       .data | .doctype == "Supplier" and .name == $id and
-      .supplier_name == "TechSource Solutions Pvt Ltd" and .disabled == 0' 2>/dev/null ||
+      .supplier_name == "Tech Source Solution Pvt Ltd" and .disabled == 0' >/dev/null 2>/dev/null ||
       fail 8 'Unexpected or disabled supplier'
     echo 'Authorized supplier verified' ;;
   invalid)

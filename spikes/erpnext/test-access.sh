@@ -36,7 +36,8 @@ case "$url" in
   http://localhost:8080/api/resource/Supplier/TEST%201)
     case $scenario in
       badsupplier) echo '{"data":{}}' ;;
-      *) printf '{"data":{"name":"TEST 1","supplier_name":"TechSource Solutions Pvt Ltd","doctype":"Supplier","disabled":0,"private":"%s"}}\n' "$marker" ;;
+      wrongname) echo '{"data":{"name":"TEST 1","supplier_name":"Other Supplier","doctype":"Supplier","disabled":0}}' ;;
+      *) printf '{"data":{"name":"TEST 1","supplier_name":"Tech Source Solution Pvt Ltd","doctype":"Supplier","disabled":0,"private":"%s"}}\n' "$marker" ;;
     esac
     echo 200 ;;
   http://localhost:8080/api/resource/Company/Apex%20Manufacturing%20Pvt%20Ltd)
@@ -86,5 +87,6 @@ check timeout 7 1
 check malformed 8 1
 check shape 8 1
 check badsupplier 8 2
+check wrongname 8 2
 check redirect 9 1
 check unknown 9 1

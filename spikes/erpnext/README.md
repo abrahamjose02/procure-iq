@@ -21,7 +21,7 @@ These instructions have not been exercised on this site's UI.
    document name exactly matches, Default Currency is INR and Country is India.
    Confirm it is an operating company, not a group. Stop if the identifier
    differs. This existing record is also the proposed negative control.
-2. **Supplier List → Add Supplier**. Set Supplier Name to **TechSource Solutions Pvt Ltd**,
+2. **Supplier List → Add Supplier**. Set Supplier Name to **Tech Source Solution Pvt Ltd**,
    Supplier Type to **Company**, Country to **India**, and Supplier Group to an
    existing appropriate group. Leave Disabled unchecked. Save, reopen and verify
    the name and enabled state. Copy the document ID from the form URL's last
@@ -107,7 +107,7 @@ before changing validation. Do not grant more permissions to make a test pass.
 | 10 | Unexpected success on negative probe |
 
 Only a recognized Frappe exc_type on a 4xx is classified as a specific server
-denial. Other shapes fail closed. Confirm actual mappings during live testing.
+denial. Other shapes fail closed. See the POC findings for observed mappings.
 The script performs one attempt per request. No retries or persistent sessions.
 
 References: [Frappe REST](https://docs.frappe.io/framework/user/en/api/rest),
