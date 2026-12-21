@@ -13,31 +13,29 @@ queue-long and queue-short used frappe/erpnext:v16.61.0. Frontend published
 redis-queue used redis:6.2-alpine. This verifies container state and image tags
 for POC-01, not application health or the running build's internal version.
 The owner reports browser access at http://localhost:8080, Apex Manufacturing
-Pvt Ltd and initially zero active suppliers/items. No ERP data was inspected.
+Pvt Ltd and initially zero active suppliers/items.
 
-## REST evidence
+## Live REST checks — 2026-12-21
 
-Live tests blocked pending a synthetic supplier, dedicated reader, verified
-restrictions and local credentials. No live status codes or payloads observed.
-All examples below are invented offline test inputs. They do not establish
-the site's permission model or response schema.
+Confirmed the frontend binding again before running the [four probes](../../spikes/erpnext/README.md#manual-verification-after-setup).
+The local sandbox initially blocked transport. The following results came from
+the approved loopback run. All requests used GET. No raw payloads were stored.
 
-| GET path under /api/ | Mock only | Live HTTP |
-|---|---|---|
-| method/frappe.auth.get_logged_user | 200 message string, 401 AuthenticationError | Unobserved |
-| resource/Supplier/{id} | 200 data with doctype, name, supplier_name and disabled | Unobserved |
-| resource/Company/{Apex ID} | 403 PermissionError | Unobserved |
-| resource/Supplier/PROCUREIQ-NONEXISTENT-ERP01 | 404 DoesNotExistError | Unobserved |
+| Path under /api/ | HTTP | Validated response fields | Probe exit |
+|---|---|---|---|
+| method/frappe.auth.get_logged_user | 200 | message matched procureiq-reader@example.invalid | prerequisite |
+| resource/Supplier/{id} | 200 | data.doctype Supplier, name and supplier_name both Tech Source Solution Pvt Ltd, disabled 0 | 0 |
+| resource/Company/Apex%20Manufacturing%20Pvt%20Ltd | 403 | exc_type PermissionError | 4 |
+| resource/Supplier/PROCUREIQ-NONEXISTENT-ERP01 | 404 | exc_type DoesNotExistError | 5 |
+| method/frappe.auth.get_logged_user with invalid secret | 401 | exc_type AuthenticationError | 3 |
 
-Proposed grant is level-0 Supplier Read restricted to one synthetic supplier.
-Company Read must be absent for the negative probe. Actual required grants
-and whether missing records are masked remain unknown.
+The dedicated reader had level-0 Supplier Read and a Supplier User Permission.
+Identity succeeded before each resource check. Negative exits were expected.
+Company denial does not establish isolation from a second supplier or tenant.
+No write operations were attempted. Both Bash syntax checks and 20 offline
+scenarios passed. ShellCheck was unavailable.
 
-[Setup and reproduction](../../spikes/erpnext/README.md). Both Bash syntax checks
-and 19 offline scenarios passed. ShellCheck was unavailable. The stub exercises
-client logic without sockets. It cannot establish wire behavior or tenant isolation.
-
-POC-01 has runtime evidence. POC-02 still needs live supplier and PO reads.
-POC-03 and POC-04 await linked receipts and prior invoices. POC-05 awaits live
-denials. POC-06 has simulated client failures only. POC-07 has reproduction
-notes but no live sanitized fixtures. ADR-001 remains Proposed.
+POC-01 and POC-05 have evidence. POC-02 awaits the PO read. POC-03 and
+POC-04 await receipts and prior invoices. POC-06 has simulated failures only.
+POC-07 has reproduction notes and observed fields, with fixtures pending.
+ADR-001 remains Proposed.
