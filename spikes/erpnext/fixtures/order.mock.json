@@ -1,0 +1,30 @@
+{
+  "data": {
+    "doctype": "Purchase Order",
+    "name": "PO-TEST-001",
+    "docstatus": 1,
+    "company": "Apex Manufacturing Pvt Ltd",
+    "supplier": "TEST 1",
+    "currency": "INR",
+    "total_qty": 100,
+    "total_taxes_and_charges": 0,
+    "net_total": 5000000,
+    "grand_total": 5000000,
+    "items": [
+      {
+        "doctype": "Purchase Order Item",
+        "name": "line-test-1",
+        "parent": "PO-TEST-001",
+        "parenttype": "Purchase Order",
+        "parentfield": "items",
+        "idx": 1,
+        "item_code": "LAPTOP-001",
+        "uom": "Nos",
+        "qty": 100.0,
+        "rate": 50000.00,
+        "amount": 5000000,
+        "net_amount": 5000000
+      }
+    ]
+  }
+}

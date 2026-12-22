@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp verify-access.sh .env.example "$tmp/"
+cp fixtures/order.mock.json validate-order.py verify-access.sh .env.example "$tmp/"
 cd "$tmp"
 umask 077
 # No live configuration copied. The fake curl checks stdin and arguments.
@@ -33,6 +33,12 @@ case "$url" in
       unknown) echo '{}'; echo 403 ;;
       *) echo '{"message":"procureiq-reader@example.invalid"}'; echo 200 ;;
     esac ;;
+  http://localhost:8080/api/resource/Purchase%20Order/PO-TEST-001)
+    case $scenario in
+      po-denied) echo '{"exc_type":"PermissionError"}'; echo 403 ;;
+      po-missing) echo '{"exc_type":"DoesNotExistError"}'; echo 404 ;;
+      *) cat response; echo 200 ;;
+    esac ;;
   http://localhost:8080/api/resource/Supplier/TEST%201)
     case $scenario in
       badsupplier) echo '{"data":{}}' ;;
@@ -54,7 +60,8 @@ check() {
   export scenario=$1
   : > calls
   rc=0
-  bash -x ./verify-access.sh "${4:-read}" >output 2>&1 || rc=$?
+  bash -x ./verify-access.sh "${4:-read}" "${@:5}" >result 2>diagnostic || rc=$?
+  cat result diagnostic >output
   if [[ $rc != "$2" || $(wc -l <calls | tr -d ' ') != "$3" || $(<output) == *"$marker"* || $(<output) == *test_key* ]]; then
     echo "FAIL $1 (exit $rc)"; exit 1
   fi
@@ -90,3 +97,36 @@ check badsupplier 8 2
 check wrongname 8 2
 check redirect 9 1
 check unknown 9 1
+
+check po-no-id 2 0 po
+check po-path 2 0 po ../other
+check po-denied 4 2 po PO-TEST-001
+check po-missing 5 2 po PO-TEST-001
+jq --arg hidden "$marker" '.data.owner=$hidden | .data.items[0].private=$hidden' order.mock.json >response
+check po-success 0 2 po PO-TEST-001
+jq -e --slurpfile expected order.mock.json '. == $expected[0]' result >/dev/null
+
+reject_order() {
+  jq "$2" order.mock.json >response
+  check "$1" 8 2 po PO-TEST-001
+  [[ ! -s result ]]
+}
+reject_order po-draft '.data.docstatus=0'
+reject_order po-cancelled '.data.docstatus=2'
+reject_order po-boolean '.data.docstatus=true'
+reject_order po-company '.data.company="Other"'
+reject_order po-supplier '.data.supplier="Other"'
+reject_order po-id '.data.name="Other"'
+reject_order po-currency '.data.currency="USD"'
+reject_order po-total '.data.grand_total=1'
+reject_order po-tax '.data.total_taxes_and_charges=1'
+reject_order po-empty '.data.items=[]'
+reject_order po-extra '.data.items += .data.items'
+reject_order po-item '.data.items[0].item_code="Other"'
+reject_order po-parent '.data.items[0].parent="Other"'
+reject_order po-line-id 'del(.data.items[0].name)'
+reject_order po-qty '.data.items[0].qty=90'
+reject_order po-rate '.data.items[0].rate="50000"'
+reject_order po-amount '.data.items[0].amount=1'
+sed 's/50000\.00,/50000.00000000000000001,/' order.mock.json >response
+check po-precision 8 2 po PO-TEST-001
