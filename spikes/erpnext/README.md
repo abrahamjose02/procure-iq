@@ -113,3 +113,71 @@ The script performs one attempt per request. No retries or persistent sessions.
 References: [Frappe REST](https://docs.frappe.io/framework/user/en/api/rest),
 [roles](https://docs.frappe.io/erpnext/permissions),
 [user permissions](https://docs.frappe.io/erpnext/user-permissions).
+
+## ERP-02 — One submitted laptop order
+
+The PO probe and combined offline suite also use Python 3.9+ (standard library
+only, tested on 3.9.6). Decimal preserves the original JSON numeric precision.
+The existing reader token and supplier ID stay in this directory's ignored .env.
+No new key or environment variable is needed.
+
+### Manual Desk setup
+
+1. Search **Item List** and check for LAPTOP-001 first. Use **Add Item** if
+   absent. Set Item Code LAPTOP-001, Item Name Business Laptop, an existing
+   non-group Item Group (Products if available), and Default Unit of Measure
+   Nos. Enable Maintain Stock and Allow Purchase (Is Purchase Item). Use the
+   full form if needed. Keep Disabled, fixed asset, serial and batch tracking
+   off. Leave opening stock zero and skip price creation. Save and reopen to
+   verify the code and UOM. If naming is automatic, record the generated code
+   and resolve any mismatch before ordering. Do not change site naming rules.
+2. In **Buying → Purchase Order → Add Purchase Order**, choose Apex Manufacturing
+   Pvt Ltd, Tech Source Solution Pvt Ltd and INR. Set Required By after the PO
+   date. Use an existing non-group receiving warehouse belonging to Apex.
+   Add exactly one LAPTOP-001 row, 100 Nos at INR 50,000 each. Check stock UOM
+   Nos and conversion factor 1. Use no discounts, taxes or extra charges for this
+   synthetic case. Verify net and grand totals INR 5,000,000. If a template
+   changes the totals, resolve it on this order only. Save, review, then Submit
+   in the synthetic site. Record the exact PO ID. Stop before receipt or invoice.
+3. As administrator create a dedicated **ProcureIQ PO Reader** role. In
+   **Role Permissions Manager** select Purchase Order, add that role at level
+   0 with only Read. Clear Only If Creator and Export. Keep existing roles intact.
+   Before assigning the role, add **User Permission** for the reader, Allow
+   Purchase Order, For Value the PO ID, Apply To All Document Types enabled.
+   Preserve the existing Supplier restriction. Assign the role directly or via
+   the reader's dedicated profile. Inspect the resulting roles and the
+   **Permitted Documents For User** report with Show Permissions. Verify PO
+   Read only and retain the Company denial. If access fails, inspect permissions
+   before granting anything else. No separate Item, Company or child grant
+   is assumed necessary. The live test verified combined access. Minimum grants remain unproven.
+
+### Read and capture
+
+From this directory run the offline suite, then use the actual order ID below.
+Only default-style IDs containing letters, digits, underscores and dashes are
+supported. The first character must be alphanumeric.
+
+```bash
+./test-access.sh
+po_id=PUR-ORD-YYYY-00001
+./verify-access.sh po "$po_id"
+```
+
+The validator requests identity and then GET /api/resource/Purchase%20Order/{id}.
+Diagnostics go to stderr. Exit 0 emits a normalized, allowlisted JSON projection
+on stdout. Exit 8 means the response failed the scenario checks. This checks
+submission via docstatus 1, not whether an order is still open for receipt.
+Inspect the output before keeping a fixture. To save a successful result once:
+
+```bash
+projection=$(./verify-access.sh po "$po_id") &&
+  (set -C; printf '%s\n' "$projection" > fixtures/order.live.json)
+```
+
+Review this file before staging. Never save raw HTTP responses. The supplied
+order.mock.json uses invented IDs. The child name identifies a specific PO row
+even when future orders contain repeated item codes. Receipt linkage awaits ERP-03.
+After permission changes rerun read and denied to check for access regressions.
+
+References: [Item](https://docs.frappe.io/erpnext/item) and
+[Purchase Order](https://docs.frappe.io/erpnext/purchase-order).

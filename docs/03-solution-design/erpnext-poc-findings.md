@@ -39,3 +39,51 @@ POC-01 and POC-05 have evidence. POC-02 awaits the PO read. POC-03 and
 POC-04 await receipts and prior invoices. POC-06 has simulated failures only.
 POC-07 has reproduction notes and observed fields, with fixtures pending.
 ADR-001 remains Proposed.
+
+## ERP-02 — Offline preparation, 2026-12-21
+
+[Setup and probe](../../spikes/erpnext/README.md#erp-02--one-submitted-laptop-order).
+The combined suite passed 20 ERP-01 and 23 ERP-02 offline cases. The
+[synthetic order](../../spikes/erpnext/fixtures/order.mock.json) models a submitted
+INR order for 100 LAPTOP-001 units at INR 50,000. Its document IDs, fields and
+permission outcomes are test assumptions. No live PO response has been captured.
+Pending: saved item, submitted PO ID, restricted read grant, live parent/child
+field verification, sanitized fixture and regression checks. POC-02 remains
+partial and ADR-001 remains Proposed.
+
+## ERP-02 — Before granting order access, 2026-12-22
+
+Desk showed PUR-ORD-2026-00001 as To Receive and Bill, with 100 laptops
+at INR 50,000 each and zero taxes. The existing reader passed the live
+identity check (HTTP 200). GET /api/resource/Purchase%20Order/PUR-ORD-2026-00001
+returned HTTP 403 with PermissionError (exit 4). This establishes a denial
+before the PO grant. The submitted document fields and line ID still need
+verification through the API after restricted read access is configured.
+
+## ERP-02 — After granting order access
+
+Desk showed both ProcureIQ PO Reader and ProcureIQ Supplier Reader on the
+reader account and a User Permission for PUR-ORD-2026-00001. The PO Reader
+rule showed level 0 Read only. An earlier Supplier Reader rule showed PO
+Read and Export. Verify its removal before claiming effective read-only access.
+
+From spikes/erpnext, each command verified the expected identity (HTTP 200).
+
+| Command | Live result |
+| --- | --- |
+| `./verify-access.sh read` | Supplier HTTP 200, enabled and matched |
+| `./verify-access.sh po PUR-ORD-2026-00001` | HTTP 200 twice, exit 0 |
+| `./verify-access.sh denied` | Company HTTP 403, expected exit 4 |
+
+The submitted order (docstatus 1) belongs to Apex Manufacturing Pvt Ltd
+and Tech Source Solution Pvt Ltd. Its single LAPTOP-001 row dq04a73jba
+links to the order through parent, parenttype and parentfield. The 100 Nos
+at INR 50,000 reconcile to INR 5,000,000 for line amount, net amount,
+net total and grand total, with zero taxes. Preserve the row ID for future
+receipt matching because an item code can repeat.
+
+The [sanitized fixture](../../spikes/erpnext/fixtures/order.live.json)
+contains only validated fields with whole-rupee values normalized to integers.
+POC-02 passed for this scenario. No second order, cross-tenant access or
+write operation was tested. Minimum grants remain unknown. Receipt linkage
+is pending and ADR-001 remains Proposed.

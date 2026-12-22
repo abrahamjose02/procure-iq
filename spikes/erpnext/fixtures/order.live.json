@@ -1,0 +1,30 @@
+{
+  "data": {
+    "doctype": "Purchase Order",
+    "name": "PUR-ORD-2026-00001",
+    "docstatus": 1,
+    "company": "Apex Manufacturing Pvt Ltd",
+    "supplier": "Tech Source Solution Pvt Ltd",
+    "currency": "INR",
+    "total_qty": 100,
+    "total_taxes_and_charges": 0,
+    "net_total": 5000000,
+    "grand_total": 5000000,
+    "items": [
+      {
+        "doctype": "Purchase Order Item",
+        "parent": "PUR-ORD-2026-00001",
+        "parenttype": "Purchase Order",
+        "parentfield": "items",
+        "idx": 1,
+        "item_code": "LAPTOP-001",
+        "uom": "Nos",
+        "qty": 100,
+        "rate": 50000,
+        "amount": 5000000,
+        "net_amount": 5000000,
+        "name": "dq04a73jba"
+      }
+    ]
+  }
+}
