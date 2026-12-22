@@ -76,6 +76,15 @@ identity() {
 }
 
 case ${1:-read} in
+  po)
+    [[ $# == 2 && $2 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,139}$ ]] ||
+      fail 2 'Supply one purchase order ID using letters, digits, dash or underscore'
+    command -v python3 >/dev/null || fail 2 'Require Python 3 for order checks'
+    identity >&2
+    request order "resource/Purchase%20Order/$(encode "$2")" >&2
+    printf '%s' "$body" | python3 -I validate-order.py "$2" "$supplier" ||
+      fail 8 'Order validation failed'
+    ;;
   read)
     identity
     request supplier "resource/Supplier/$(encode "$supplier")"
@@ -96,5 +105,5 @@ case ${1:-read} in
     identity
     request missing resource/Supplier/PROCUREIQ-NONEXISTENT-ERP01
     fail 10 'Missing-record request succeeded' ;;
-  *) fail 2 'Usage: verify-access.sh [read|invalid|denied|missing]' ;;
+  *) fail 2 'Usage: verify-access.sh [read|invalid|denied|missing|po ORDER_ID]' ;;
 esac
