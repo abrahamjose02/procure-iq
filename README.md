@@ -1,6 +1,15 @@
 # procure-iq
 An Enterprise AI-powered Finance and Procurement Intelligence Platform for intelligent document processing, financial reconciliation, secure RAG, ERP integration and human-controlled automation.
 
+## Application architecture
+
+The [high-level design](docs/04-architecture/high-level-design.md) follows an
+invoice from PDF intake to independent approval and simulated posting.
+It includes the proposed service boundaries, data model, API, tenant controls
+and delivery plan. The [technology decision](docs/04-architecture/ADR/ADR-002-application-topology.md)
+explains the proposed stack and alternatives. The runnable proof of concept
+below uses Python and SQLite.
+
 ## Start here — From invoice discrepancy to simulated posting
 
 Run the full walkthrough from the repository root with Python 3. It needs no
