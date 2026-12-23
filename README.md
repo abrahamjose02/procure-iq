@@ -1,6 +1,21 @@
 # procure-iq
 An Enterprise AI-powered Finance and Procurement Intelligence Platform for intelligent document processing, financial reconciliation, secure RAG, ERP integration and human-controlled automation.
 
+## Start here — From invoice discrepancy to simulated posting
+
+Run the full walkthrough from the repository root with Python 3. It needs no
+ERPNext instance, credentials or third-party packages.
+
+```sh
+python3 spikes/erpnext/end_to_end.py
+```
+
+Watch the workflow block a ₹10,00,000 discrepancy, verify a second delivery,
+reject self-approval and recover from a lost posting acknowledgement.
+A passing run verifies **one simulated ledger entry and seven audit events**.
+The [integration guide](spikes/erpnext/README.md#erp-08--end-to-end-validation)
+covers the optional read-only ERPNext checks and the regression suite.
+
 ## Demo — Does the invoice match the delivery?
 
 The [live ERPNext check](spikes/erpnext/README.md#erp-04--review-a-submitted-unpaid-invoice)

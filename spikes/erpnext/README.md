@@ -387,3 +387,54 @@ one SQLite transaction. It serializes writers during evidence checks. The
 two timeout modes model lost replies locally. A remote ERP would require its
 own duplicate protection and authoritative reconciliation, since a local
 transaction cannot cover a remote write.
+
+## ERP-08 — End-to-end validation
+
+From `spikes/erpnext` run the offline presentation with Python 3.
+
+```sh
+python3 end_to_end.py
+```
+
+The runner uses the existing ERP response validator, match calculation,
+review journal, approval policy and posting simulator. It loads the sanitized
+order and receipt, models the submitted invoice and billing progress in
+memory, and adds a simulated second delivery. Reviewer identities are
+synthetic. The demo bypasses interactive sign-in and exercises role checks.
+Each run starts with an empty in-memory journal.
+
+| Stage | What the audience should see |
+| --- | --- |
+| First receipt | 100 invoiced less 80 accepted leaves 20 units at ₹50,000 each. Posting is blocked. |
+| Second receipt | The remaining 20 units reference the same order line. The difference falls to zero. |
+| Authorization | The analyst and a manager below the full invoice limit are blocked. An independent manager approves ₹50,00,000. |
+| Recovery | A lost acknowledgement leaves an uncertain result. Reconciliation finds the entry and replay returns its reference. |
+
+### Include read-only ERPNext checks
+
+With the local reader and ERP-04 data configured, run the following command.
+
+```sh
+python3 end_to_end.py --live
+```
+
+This checks identity, supplier access, the restricted company denial and
+the original order, receipt and invoice. It expects invoice
+`ACC-PINV-2026-00001` to remain unpaid with 80 accepted and 100 billed.
+The live section stops at the open exception. The separate offline section
+uses `PI-SIM-001` for resolution, approval and simulated posting.
+Neither section changes the persistent review queue or ERP records.
+
+The command exits nonzero on unexpected results. If the live data has
+advanced beyond this example, use the offline command for presentations.
+The live option never silently falls back to fixtures on a failed check.
+
+### Run the regression suite
+
+```sh
+python3 -m unittest && ./test-access.sh
+```
+
+The shell suite uses a fake HTTP client and requires Bash and jq. The Python
+suite also exercises invalid line references, authorization, stale evidence,
+concurrent retries, rollback and both simulated timeout outcomes.
