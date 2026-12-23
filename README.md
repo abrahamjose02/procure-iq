@@ -1,2 +1,29 @@
 # procure-iq
 An Enterprise AI-powered Finance and Procurement Intelligence Platform for intelligent document processing, financial reconciliation, secure RAG, ERP integration and human-controlled automation.
+
+## Demo — Does the invoice match the delivery?
+
+A buyer orders 100 laptops at ₹50,000 each. The warehouse accepts 80.
+What happens if the supplier invoices all 100?
+
+Run the example from the repository root with Python 3. No credentials,
+ERPNext instance or third-party packages are needed.
+
+```bash
+cd spikes/erpnext
+python3 match_demo.py
+python3 -B -m unittest test_match_demo
+```
+
+| Delivery stage | Accepted | Invoiced | Quantity over accepted | Value to review |
+| --- | ---: | ---: | ---: | ---: |
+| First receipt | 80 | 100 | 20 | ₹10,00,000 |
+| After simulated second receipt | 100 | 100 | 0 | ₹0 |
+
+The demo uses sanitized records from a synthetic ERPNext order and first
+receipt. The invoice and second receipt are simulated. It checks the order
+line reference before summing accepted quantities. It covers one INR line
+at a fixed rate and does not authorize payment or write to ERPNext.
+
+See the [integration guide](spikes/erpnext/README.md) for the API checks
+and the [findings](docs/03-solution-design/erpnext-poc-findings.md) for live evidence and limitations.

@@ -1,0 +1,33 @@
+{
+  "data": {
+    "doctype": "Purchase Invoice",
+    "name": "PI-SIM-001",
+    "docstatus": 0,
+    "company": "Apex Manufacturing Pvt Ltd",
+    "supplier": "Tech Source Solution Pvt Ltd",
+    "currency": "INR",
+    "total_qty": 100,
+    "total_taxes_and_charges": 0,
+    "net_total": 5000000,
+    "grand_total": 5000000,
+    "items": [
+      {
+        "doctype": "Purchase Invoice Item",
+        "parent": "PI-SIM-001",
+        "parenttype": "Purchase Invoice",
+        "parentfield": "items",
+        "idx": 1,
+        "item_code": "LAPTOP-001",
+        "uom": "Nos",
+        "qty": 100,
+        "rate": 50000,
+        "amount": 5000000,
+        "net_amount": 5000000,
+        "name": "invoice-row-sim",
+        "purchase_order": "PUR-ORD-2026-00001",
+        "po_detail": "dq04a73jba"
+      }
+    ],
+    "is_return": 0
+  }
+}
