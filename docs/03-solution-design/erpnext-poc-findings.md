@@ -105,3 +105,11 @@ The balance is 20 units worth INR 1,000,000.
 POC-03 is partial. Direct ID retrieval does not establish receipt discovery,
 isolation from other receipts, or aggregation after a second delivery.
 No ERP writes were attempted by the integration.
+
+## ERP-04 — Invoice access blocker
+
+The supplier-filtered invoices probe returned identity HTTP 200 followed by
+Purchase Invoice HTTP 403 (exit 4). Prior invoice data remains unknown.
+The offline comparison demonstrates the quantity discrepancy and cumulative
+acceptance with simulated inputs. Live invoice mapping and a second live
+receipt remain unverified.

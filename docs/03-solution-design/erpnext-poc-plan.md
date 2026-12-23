@@ -22,6 +22,6 @@ Prove that a self-hosted ERP can provide authoritative synthetic procurement rec
 | POC-06 | Unavailable ERP detected without false approval |
 | POC-07 | Sanitized fixtures and reproducible notes; no secrets committed |
 
-POC-01, POC-02 and POC-05 passed. POC-03, POC-06 and POC-07 have partial evidence. POC-04 remains pending. See [Integration findings](erpnext-poc-findings.md). POC is a feasibility exercise, not production integration or complete matching implementation.
+POC-01, POC-02 and POC-05 passed. POC-03, POC-06 and POC-07 have partial evidence. POC-04 has a documented HTTP 403 blocker. See [Integration findings](erpnext-poc-findings.md). POC is a feasibility exercise, not production integration or complete matching implementation.
 
 ---

@@ -202,3 +202,16 @@ Exit 0 emits only the validated receipt projection. Exit 8 includes scenario
 mismatches. This check expects the first delivery snapshot, including 80%
 received and 0% billed. A later receipt or invoice requires a separate check.
 The two GETs are independent reads. Rerun if an update occurs between them.
+
+## ERP-04 — Invoice visibility and offline comparison
+
+Run `./verify-access.sh invoices` to check whether the reader can see a
+submitted invoice for the configured synthetic supplier. The GET requests
+one result at most and prints no invoice IDs. Exit 4 indicates denied access.
+An empty result only describes visible records. This probe cannot establish
+prior billed quantities or link an invoice to a specific PO.
+
+For the [offline demo](../../README.md), invoice.mock.json uses a simulated
+draft invoice with po_detail referencing the PO row. The second receipt
+fixture is also simulated. Verify the invoice mapping against a permitted
+synthetic record before relying on it for live matching.

@@ -76,6 +76,17 @@ identity() {
 }
 
 case ${1:-read} in
+  invoices)
+    [[ $# == 1 ]] || fail 2 'Usage: verify-access.sh invoices'
+    identity >&2
+    filters=$(jq -cnr --arg supplier "$supplier" '[["supplier","=",$supplier],["docstatus","=",1]]|@uri')
+    request invoices "resource/Purchase%20Invoice?filters=$filters&limit_page_length=1" >&2
+    printf '%s' "$body" | jq -er '
+      .data | select(type == "array" and length <= 1) |
+      if length == 0 then "No submitted supplier invoices visible"
+      elif (.[0].name | type == "string" and length > 0) then "Submitted supplier invoice visible"
+      else empty end' 2>/dev/null || fail 8 'Unexpected invoice list'
+    ;;
   receipt)
     [[ $# == 3 && $2 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,139}$ && $3 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,139}$ ]] ||
       fail 2 'Supply a receipt ID and order ID'
@@ -116,5 +127,5 @@ case ${1:-read} in
     identity
     request missing resource/Supplier/PROCUREIQ-NONEXISTENT-ERP01
     fail 10 'Missing-record request succeeded' ;;
-  *) fail 2 'Usage: verify-access.sh [read|invalid|denied|missing|po ORDER_ID|receipt RECEIPT_ID ORDER_ID]' ;;
+  *) fail 2 'Usage: verify-access.sh [read|invoices|invalid|denied|missing|po ORDER_ID|receipt RECEIPT_ID ORDER_ID]' ;;
 esac

@@ -40,6 +40,13 @@ case "$url" in
       po-missing) echo '{"exc_type":"DoesNotExistError"}'; echo 404 ;;
       *) cat response; echo 200 ;;
     esac ;;
+  http://localhost:8080/api/resource/Purchase%20Invoice\?filters=*TEST%201*docstatus*\&limit_page_length=1)
+    case $scenario in
+      invoices-denied) echo '{"exc_type":"PermissionError"}'; echo 403 ;;
+      invoices-empty) echo '{"data":[]}'; echo 200 ;;
+      invoices-found) printf '{"data":[{"name":"%s"}]}\n' "$marker"; echo 200 ;;
+      *) echo '{"data":{}}'; echo 200 ;;
+    esac ;;
   http://localhost:8080/api/resource/Purchase%20Receipt/PR-TEST-001)
     if [[ $scenario == receipt-denied ]]; then echo '{"exc_type":"PermissionError"}'; echo 403
     else cat response; echo 200; fi ;;
@@ -159,3 +166,10 @@ reject_receipt extra '.data.items += .data.items'
 reject_receipt warehouse '.data.items[0].warehouse="Other"'
 jq ".data.per_received=100" order-response >changed && mv changed order-response
 reject_receipt progress '.'
+
+check invoices-denied 4 2 invoices
+check invoices-empty 0 2 invoices
+grep -q '^No submitted supplier invoices visible$' result
+check invoices-found 0 2 invoices
+grep -q '^Submitted supplier invoice visible$' result
+check invoices-invalid 8 2 invoices
