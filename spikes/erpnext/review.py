@@ -10,6 +10,7 @@ import subprocess
 
 from approval import Principal, authenticate, enroll, transition
 from match_demo import compare, load
+from posting import install, post
 
 ROOT = Path(__file__).resolve().parent
 STORE = ROOT / ".reviews" / "cases.sqlite3"
@@ -22,6 +23,7 @@ def journal(path):
     db.execute("""CREATE TABLE IF NOT EXISTS events (
         invoice TEXT, version INTEGER, at TEXT, state TEXT, actor TEXT,
         note TEXT, evidence TEXT, PRIMARY KEY(invoice, version))""")
+    install(db)
     return db
 
 
@@ -108,7 +110,7 @@ def show(db, invoice=None):
     else:
         rows = db.execute("""SELECT * FROM events e WHERE version =
             (SELECT MAX(version) FROM events WHERE invoice=e.invoice)
-            AND state IN ('OPEN','IN_REVIEW','RESOLVED','PENDING_APPROVAL','NEEDS_REVIEW') ORDER BY at""").fetchall()
+            AND state IN ('OPEN','IN_REVIEW','RESOLVED','PENDING_APPROVAL','NEEDS_REVIEW','POSTING_UNKNOWN') ORDER BY at""").fetchall()
         if not rows:
             print("No active reviews")
     for row in rows:
@@ -117,7 +119,7 @@ def show(db, invoice=None):
         print(json.dumps(event, indent=2))
 
 
-def demo(approval=False):
+def demo(approval=False, posting=False):
     db = journal(":memory:")
     order, bill = load("order.live.json"), load("invoice.mock.json")
     if approval:
@@ -148,6 +150,12 @@ def demo(approval=False):
         except ValueError as error:
             print("Blocked:", error)
         update(db, "approve", invoice, manager.name, "Reviewed both receipts", 4, snapshot, manager)
+        if posting:
+            args = (db, invoice, 5, manager, "demo-001", snapshot)
+            print("Simulated timeout:", post(*args, timeout="after")["outcome"])
+            print("Reconciliation:", post(*args, reconcile=True))
+            print("Replay:", post(*args))
+            print("Simulated ledger entries:", db.execute("SELECT count(*) FROM simulated_ledger").fetchone()[0])
         for row in history(db, invoice):
             print(row["version"], row["state"], row["actor"], row["note"])
         return
@@ -159,6 +167,15 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("demo")
     commands.add_parser("approval-demo")
+    commands.add_parser("posting-demo")
+    for action in ("post", "reconcile"):
+        cmd = commands.add_parser(action, help="Local simulation only")
+        cmd.add_argument("invoice")
+        cmd.add_argument("version", type=int, help="Original approval version")
+        cmd.add_argument("actor")
+        cmd.add_argument("key")
+        if action == "post":
+            cmd.add_argument("--simulate-timeout", choices=("before", "after"))
     setup = commands.add_parser("setup")
     setup.add_argument("analyst")
     setup.add_argument("manager")
@@ -180,8 +197,8 @@ def main():
             if action == "resolve":
                 cmd.add_argument("second_receipt")
     args = parser.parse_args()
-    if args.action in ("demo", "approval-demo"):
-        return demo(args.action == "approval-demo")
+    if args.action in ("demo", "approval-demo", "posting-demo"):
+        return demo(args.action != "demo", args.action == "posting-demo")
     os.umask(0o077)
     STORE.parent.mkdir(exist_ok=True)
     accounts = STORE.parent / "accounts.json"
@@ -200,10 +217,18 @@ def main():
             events = history(db, args.invoice)
             original = json.loads(events[0]["evidence"])
             extra = [args.second_receipt] if args.action == "resolve" else []
-            if args.action in ("submit", "approve", "decline", "verify"):
+            if args.action in ("submit", "approve", "decline", "verify", "post"):
                 extra = [json.loads(events[-1]["evidence"])["second_receipt"]]
             return live(original["receipt"], original["order"], args.invoice, *extra)
 
+        if args.action in ("post", "reconcile"):
+            response = post(db, args.invoice, args.version, user, args.key, refresh,
+                            reconcile=args.action == "reconcile",
+                            timeout=getattr(args, "simulate_timeout", None))
+            print(json.dumps(response, indent=2))
+            if response["outcome"] != "SIMULATED_POSTED":
+                raise SystemExit(2)
+            return
         update(db, args.action, args.invoice, args.actor, args.note, args.version, refresh, user)
     show(db, args.invoice)
 

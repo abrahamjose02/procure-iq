@@ -45,5 +45,14 @@ self-approval. The workflow blocks that attempt, then records the independent
 manager’s decision for ₹50,00,000. The demo runs in memory with synthetic
 identities and makes no ERP writes. See the [approval guide](spikes/erpnext/README.md#erp-06--independent-approval).
 
+## Demo — Did the posting succeed after a timeout?
+
+Run `python3 spikes/erpnext/review.py posting-demo` from the repository root.
+A simulated ledger accepts the approved invoice but its acknowledgement is
+lost. Reconciliation finds the original reference. Retrying returns that
+same reference and the ledger still contains one entry. This in-memory demo
+requires no setup and never contacts ERPNext. See the
+[posting guide](spikes/erpnext/README.md#erp-07--simulated-posting).
+
 See the [integration guide](spikes/erpnext/README.md) for the API checks
 and the [findings](docs/03-solution-design/erpnext-poc-findings.md) for live evidence and limitations.

@@ -332,3 +332,58 @@ with filesystem control can alter them or bypass the CLI. Queue and history
 use OS file access. Production deployment would need a separate identity
 service, tenant enforcement and protected audit storage. Approval records
 a local decision only. No posting or payment is performed.
+
+## ERP-07 — Simulated posting
+
+Run `python3 review.py posting-demo` for the complete offline walkthrough.
+The final two results should have the same `SIM-` reference and the ledger
+count should be one. Run `python3 -m unittest test_posting` to check both
+timeout scenarios, concurrent retries and transaction rollback.
+
+### Persistent simulation
+
+Start with an ERP-06 approval. Use its version from history and the approving
+manager's account. The example assumes version 5 and the manager `sam`.
+An open exception is ineligible. The local simulator never posts to ERPNext
+or initiates payment. A new attempt uses the read-only ERP-04 match to
+check both receipts and the approved invoice revision again.
+
+```sh
+invoice=ACC-PINV-2026-00001
+key=demo-2026-00001-v5
+python3 review.py post "$invoice" 5 sam "$key"
+python3 review.py history "$invoice"
+```
+
+Choose one non-secret key per approval. Retain it across retries and restarts.
+A retry with the same arguments returns the stored result without dispatching
+again. The key cannot be reused for a different invoice or approval. A new
+key cannot bypass a prior posting. Changed evidence sends the case back for
+review. An unavailable evidence source blocks the attempt before dispatch.
+
+### Recover from a timeout
+
+To exercise recovery, append `--simulate-timeout after` or
+`--simulate-timeout before` to the **first** post command for a fresh
+approval. An unknown result appears in the queue. Reconcile with the same
+key and original approval version, even though the history has advanced.
+
+```sh
+python3 review.py reconcile "$invoice" 5 sam "$key"
+```
+
+| Outcome | Meaning | Next action |
+| --- | --- | --- |
+| POSTING_UNKNOWN | The caller has no confirmation | Reconcile the original request |
+| SIMULATED_POSTED | A local ledger entry exists | Retain its reference |
+| NOT_POSTED | The simulator confirmed no entry | Review again and obtain fresh approval before using a new key |
+
+Unknown and confirmed absent outcomes return exit code 2. Reconciliation
+only inspects the simulated ledger. It cannot create a posting. The journal
+records the actor, time, request key, evidence and result.
+
+This single-company spike keeps requests, ledger entries and audit events in
+one SQLite transaction. It serializes writers during evidence checks. The
+two timeout modes model lost replies locally. A remote ERP would require its
+own duplicate protection and authoritative reconciliation, since a local
+transaction cannot cover a remote write.
