@@ -29,5 +29,13 @@ receipt. The invoice and second receipt are simulated. It checks the order
 line reference before summing accepted quantities. It covers one INR line
 at a fixed rate and does not authorize payment or write to ERPNext.
 
+## Demo — Review the ₹10,00,000 exception
+
+From the repository root run `python3 spikes/erpnext/review.py demo`.
+Follow the analyst from the first discrepancy through a second delivery.
+The timeline preserves the original ₹10,00,000 and shows why the remaining
+difference falls to zero. This simulation runs in memory. See the
+[review guide](spikes/erpnext/README.md#erp-05--exception-review) for the persistent queue.
+
 See the [integration guide](spikes/erpnext/README.md) for the API checks
 and the [findings](docs/03-solution-design/erpnext-poc-findings.md) for live evidence and limitations.

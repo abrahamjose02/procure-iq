@@ -47,6 +47,8 @@ case "$url" in
       invoices-found) printf '{"data":[{"name":"%s"}]}\n' "$marker"; echo 200 ;;
       *) echo '{"data":{}}'; echo 200 ;;
     esac ;;
+  http://localhost:8080/api/resource/Purchase%20Receipt/PR-TEST-002)
+    cat second-response; echo 200 ;;
   http://localhost:8080/api/resource/Purchase%20Receipt/PR-TEST-001)
     if [[ $scenario == match-* ]]; then cat receipt-response; echo 200
     elif [[ $scenario == receipt-denied ]]; then echo '{"exc_type":"PermissionError"}'; echo 403
@@ -204,3 +206,12 @@ reject_match line '.data.items[0].po_detail="other"'
 reject_match receipt '.data.items[0].pr_detail="other"'
 reject_match extra '.data.items += .data.items'
 reject_match quantity '.data.items[0].qty=80'
+cp bill response
+check match-duplicate 2 0 "${match_args[@]}" PR-TEST-001
+jq '.data |= (.name="PR-TEST-002" | .total_qty=20 | .grand_total=1000000 |
+  .net_total=1000000 | .items[0] |= (.name="second-row" | .parent="PR-TEST-002" |
+  .qty=20 | .received_qty=20 | .amount=1000000 | .net_amount=1000000))' receipt-response >second-response
+check match-stale 8 5 "${match_args[@]}" PR-TEST-002
+jq '.data |= (.per_received=100 | .per_billed=100 | .items[0].received_qty=100)' order.mock.json >order-response
+check match-complete 0 5 "${match_args[@]}" PR-TEST-002
+jq -e '.accepted==100 and .difference_inr==0 and .review_required==false' result >/dev/null

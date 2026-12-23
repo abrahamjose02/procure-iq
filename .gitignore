@@ -33,3 +33,6 @@ uploads/
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# Local review journal
+/spikes/erpnext/.reviews/

@@ -237,3 +237,50 @@ for review. A successful exit means the fixture validated. Check
 `review_required` for the discrepancy. The command only reads the three
 specified records after checking identity. It cannot establish the full
 billing history or place a payment hold.
+
+## ERP-05 — Exception review
+
+Run from `spikes/erpnext`. The offline demonstration uses the simulated
+invoice and second receipt. It never touches the live queue.
+
+```sh
+python3 review.py demo
+python3 -m unittest
+./test-access.sh
+```
+
+For the live synthetic example, open a case from ERP-04 and inspect the queue.
+Repeating the same check preserves the existing review.
+
+```sh
+invoice=ACC-PINV-2026-00001
+python3 review.py open "$invoice" MAT-PRE-2026-00001 PUR-ORD-2026-00001
+python3 review.py queue
+python3 review.py history "$invoice"
+```
+
+Use the latest version from history for each decision. For example, an analyst
+can claim version 1 and request delivery evidence.
+
+```sh
+python3 review.py claim "$invoice" 1 ana "Requested delivery evidence for 20 laptops"
+```
+
+Only the named reviewer can finish version 2. Choose one outcome.
+
+- **Reject** with `python3 review.py reject "$invoice" 2 ana "Supplier confirmed only 80 shipped"`
+  if the investigation supports that conclusion and the same discrepancy persists.
+- **Resolve** with `python3 review.py resolve "$invoice" 2 ana "Verified remaining delivery" SECOND_RECEIPT_ID`
+  after granting the reader access to the additional receipt. Replace the placeholder
+  with its ERP ID. This spike expects distinct submitted Completed receipts for
+  80 and 20 units against the same PO line, 100% received and billed, and the
+  original unpaid invoice. This two-receipt path has synthetic test coverage only.
+
+Both actions re-read ERPNext. A failed check leaves the case in review.
+Terminal cases leave the active queue and remain in history. Rejection is
+a local review decision. Neither outcome approves, cancels or pays an invoice.
+
+The local SQLite journal in `.reviews/` records UTC time, reviewer label,
+note, version and matching evidence per event. Use synthetic notes only.
+Labels are self-reported. Anyone with database access can edit the file.
+Production use would require authenticated identities and protected audit storage.

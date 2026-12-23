@@ -54,16 +54,16 @@ def validate(order, order_id, supplier):
     return {"data": {**header, "items": [{**expected, "name": line_id}]}}
 
 
-def validate_receipt(receipt, receipt_id, order, billed=0):
+def validate_receipt(receipt, receipt_id, order, billed=0, qty=80, received=80):
     line = order["items"][0]
-    check_fields(order, {"per_received": 80, "per_billed": billed})
-    check_fields(line, {"received_qty": 80})
+    check_fields(order, {"per_received": received, "per_billed": billed})
+    check_fields(line, {"received_qty": received})
     header = {
         "doctype": "Purchase Receipt", "name": receipt_id, "docstatus": 1,
-        "is_return": 0, "status": "Completed" if billed else "To Bill", "total_qty": 80,
+        "is_return": 0, "status": "Completed" if billed else "To Bill", "total_qty": qty,
         "company": order["company"], "supplier": order["supplier"],
         "currency": order["currency"], "total_taxes_and_charges": 0,
-        "net_total": 4000000, "grand_total": 4000000,
+        "net_total": qty * 50000, "grand_total": qty * 50000,
     }
     check_fields(receipt, header)
     items = receipt.get("items")
@@ -74,8 +74,8 @@ def validate_receipt(receipt, receipt_id, order, billed=0):
         "parenttype": "Purchase Receipt", "parentfield": "items", "idx": 1,
         "purchase_order": order["name"], "purchase_order_item": line["name"],
         "item_code": line["item_code"], "uom": line["uom"], "warehouse": "Stores - AMPL",
-        "received_qty": 80, "qty": 80, "rejected_qty": 0, "rate": 50000,
-        "amount": 4000000, "net_amount": 4000000,
+        "received_qty": qty, "qty": qty, "rejected_qty": 0, "rate": 50000,
+        "amount": qty * 50000, "net_amount": qty * 50000,
     }
     check_fields(row, fields)
     name = row.get("name")
@@ -86,7 +86,7 @@ def validate_receipt(receipt, receipt_id, order, billed=0):
     return {"data": {**header, "items": [{**fields, "name": name}]}}
 
 
-def match(order, receipt, invoice, invoice_id):
+def match(order, receipt, invoice, invoice_id, second=None):
     # Isolated mode excludes the script directory from Python's import path.
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -111,8 +111,13 @@ def match(order, receipt, invoice, invoice_id):
     for key, expected in (("purchase_receipt", receipt["name"]),
                           ("pr_detail", receipt["items"][0]["name"])):
         require(items[0].get(key) in (None, "", expected), key)
-    accepted, excess, amount = compare(order, dict(header, items=[row]), [receipt])
+    receipts = [receipt]
+    if second:
+        require(second["items"][0]["name"] != receipt["items"][0]["name"], "duplicate row")
+        receipts.append(second)
+    accepted, excess, amount = compare(order, dict(header, items=[row]), receipts)
     return {"order": order["name"], "receipt": receipt["name"], "invoice": invoice_id,
+            **({"second_receipt": second["name"]} if second else {}),
             "ordered": line["qty"], "accepted": accepted, "invoiced": row["qty"],
             "excess_qty": excess, "difference_inr": amount, "review_required": excess > 0}
 
@@ -131,9 +136,16 @@ if __name__ == "__main__":
         require(len(parts) == len(sys.argv) - 2, "document count")
         order = parse(parts[0])
         result = validate(order, *sys.argv[1:3])
-        if len(parts) == 3:
-            receipt = validate_receipt(parse(parts[1]), sys.argv[3], order, billed=100)
-            result = match(result["data"], receipt["data"], parse(parts[2]), sys.argv[4])
+        require(1 <= len(parts) <= 4, "document count")
+        if len(parts) >= 3:
+            second = None
+            if len(parts) == 4:
+                require(sys.argv[5] != sys.argv[3], "duplicate receipt")
+                second = validate_receipt(parse(parts[3]), sys.argv[5], order,
+                                          billed=100, qty=20, received=100)["data"]
+            receipt = validate_receipt(parse(parts[1]), sys.argv[3], order,
+                                       billed=100, received=100 if second else 80)
+            result = match(result["data"], receipt["data"], parse(parts[2]), sys.argv[4], second)
         elif len(parts) == 2:
             result = validate_receipt(parse(parts[1]), sys.argv[3], order)
         print(json.dumps(result, indent=2))
