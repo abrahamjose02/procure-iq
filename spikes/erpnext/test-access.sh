@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp fixtures/receipt.mock.json fixtures/order.mock.json validate-order.py verify-access.sh .env.example "$tmp/"
+cp match_demo.py fixtures/invoice.mock.json fixtures/receipt.mock.json fixtures/order.mock.json validate-order.py verify-access.sh .env.example "$tmp/"
 cd "$tmp"
 umask 077
 # No live configuration copied. The fake curl checks stdin and arguments.
@@ -35,7 +35,7 @@ case "$url" in
     esac ;;
   http://localhost:8080/api/resource/Purchase%20Order/PO-TEST-001)
     case $scenario in
-      receipt-*) cat order-response; echo 200 ;;
+      receipt-*|match-*) cat order-response; echo 200 ;;
       po-denied) echo '{"exc_type":"PermissionError"}'; echo 403 ;;
       po-missing) echo '{"exc_type":"DoesNotExistError"}'; echo 404 ;;
       *) cat response; echo 200 ;;
@@ -48,7 +48,11 @@ case "$url" in
       *) echo '{"data":{}}'; echo 200 ;;
     esac ;;
   http://localhost:8080/api/resource/Purchase%20Receipt/PR-TEST-001)
-    if [[ $scenario == receipt-denied ]]; then echo '{"exc_type":"PermissionError"}'; echo 403
+    if [[ $scenario == match-* ]]; then cat receipt-response; echo 200
+    elif [[ $scenario == receipt-denied ]]; then echo '{"exc_type":"PermissionError"}'; echo 403
+    else cat response; echo 200; fi ;;
+  http://localhost:8080/api/resource/Purchase%20Invoice/PI-SIM-001)
+    if [[ $scenario == match-denied ]]; then echo '{"exc_type":"PermissionError"}'; echo 403
     else cat response; echo 200; fi ;;
   http://localhost:8080/api/resource/Supplier/TEST%201)
     case $scenario in
@@ -173,3 +177,30 @@ grep -q '^No submitted supplier invoices visible$' result
 check invoices-found 0 2 invoices
 grep -q '^Submitted supplier invoice visible$' result
 check invoices-invalid 8 2 invoices
+
+match_args=(match PR-TEST-001 PO-TEST-001 PI-SIM-001)
+check match-path 2 0 match PR-TEST-001 PO-TEST-001 ../bad
+jq '.data |= (.per_received=80 | .per_billed=100 | .items[0].received_qty=80)' order.mock.json >order-response
+jq '.data.status="Completed"' receipt.mock.json >receipt-response
+jq --arg hidden "$marker" '.data |= (.supplier="TEST 1" | .docstatus=1 |
+  .status="Unpaid" | .is_paid=0 | .update_stock=0 | .outstanding_amount=5000000 |
+  .items[0].purchase_order="PO-TEST-001" | .items[0].po_detail="line-test-1" |
+  .owner=$hidden)' invoice.mock.json >bill
+cp bill response
+check match-denied 4 4 "${match_args[@]}"
+check match-success 0 4 "${match_args[@]}"
+jq -e '.ordered==100 and .accepted==80 and .invoiced==100 and .excess_qty==20
+  and .difference_inr==1000000 and .review_required==true' result >/dev/null
+reject_match() {
+  jq "$2" bill >response
+  check "match-$1" 8 4 "${match_args[@]}"
+  [[ ! -s result ]]
+}
+reject_match draft '.data.docstatus=0'
+reject_match paid '.data.is_paid=1'
+reject_match stock '.data.update_stock=1'
+reject_match amount '.data.outstanding_amount=0'
+reject_match line '.data.items[0].po_detail="other"'
+reject_match receipt '.data.items[0].pr_detail="other"'
+reject_match extra '.data.items += .data.items'
+reject_match quantity '.data.items[0].qty=80'

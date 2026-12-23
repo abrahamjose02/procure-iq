@@ -87,7 +87,13 @@ case ${1:-read} in
       elif (.[0].name | type == "string" and length > 0) then "Submitted supplier invoice visible"
       else empty end' 2>/dev/null || fail 8 'Unexpected invoice list'
     ;;
-  receipt)
+  receipt|match)
+    if [[ $1 == match ]]; then
+      [[ $# == 4 && $4 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,139}$ ]] ||
+        fail 2 'Supply receipt, order and invoice IDs'
+      invoice_id=$4
+      set -- "$1" "$2" "$3"
+    fi
     [[ $# == 3 && $2 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,139}$ && $3 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,139}$ ]] ||
       fail 2 'Supply a receipt ID and order ID'
     command -v python3 >/dev/null || fail 2 'Require Python 3 for receipt checks'
@@ -95,6 +101,14 @@ case ${1:-read} in
     request order "resource/Purchase%20Order/$(encode "$3")" >&2
     order_body=$body
     request receipt "resource/Purchase%20Receipt/$(encode "$2")" >&2
+    if [[ $1 == match ]]; then
+      receipt_body=$body
+      request invoice "resource/Purchase%20Invoice/$(encode "$invoice_id")" >&2
+      printf '%s\0%s\0%s' "$order_body" "$receipt_body" "$body" |
+        python3 -I validate-order.py "$3" "$supplier" "$2" "$invoice_id" ||
+        fail 8 'Three-way validation failed'
+      exit 0
+    fi
     printf '%s\0%s' "$order_body" "$body" | python3 -I validate-order.py "$3" "$supplier" "$2" ||
       fail 8 'Receipt validation failed'
     ;;
@@ -127,5 +141,5 @@ case ${1:-read} in
     identity
     request missing resource/Supplier/PROCUREIQ-NONEXISTENT-ERP01
     fail 10 'Missing-record request succeeded' ;;
-  *) fail 2 'Usage: verify-access.sh [read|invoices|invalid|denied|missing|po ORDER_ID|receipt RECEIPT_ID ORDER_ID]' ;;
+  *) fail 2 'Usage: verify-access.sh [read|invoices|invalid|denied|missing|po ORDER_ID|receipt RECEIPT_ID ORDER_ID|match RECEIPT_ID ORDER_ID INVOICE_ID]' ;;
 esac

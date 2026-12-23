@@ -3,6 +3,10 @@ An Enterprise AI-powered Finance and Procurement Intelligence Platform for intel
 
 ## Demo — Does the invoice match the delivery?
 
+The [live ERPNext check](spikes/erpnext/README.md#erp-04--review-a-submitted-unpaid-invoice)
+flagged ₹10,00,000 for review on a synthetic unpaid invoice. The offline
+demo below also shows what changes when the remaining laptops arrive.
+
 A buyer orders 100 laptops at ₹50,000 each. The warehouse accepts 80.
 What happens if the supplier invoices all 100?
 

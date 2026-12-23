@@ -1,4 +1,4 @@
-"""Check the synthetic order and optional ERP-03 receipt. Emit only approved fixture fields."""
+"""Check the synthetic order and optional receipt and invoice. Emit only approved fixture fields."""
 import json
 import re
 import sys
@@ -54,13 +54,13 @@ def validate(order, order_id, supplier):
     return {"data": {**header, "items": [{**expected, "name": line_id}]}}
 
 
-def validate_receipt(receipt, receipt_id, order):
+def validate_receipt(receipt, receipt_id, order, billed=0):
     line = order["items"][0]
-    check_fields(order, {"per_received": 80, "per_billed": 0})
+    check_fields(order, {"per_received": 80, "per_billed": billed})
     check_fields(line, {"received_qty": 80})
     header = {
         "doctype": "Purchase Receipt", "name": receipt_id, "docstatus": 1,
-        "is_return": 0, "status": "To Bill", "total_qty": 80,
+        "is_return": 0, "status": "Completed" if billed else "To Bill", "total_qty": 80,
         "company": order["company"], "supplier": order["supplier"],
         "currency": order["currency"], "total_taxes_and_charges": 0,
         "net_total": 4000000, "grand_total": 4000000,
@@ -86,6 +86,37 @@ def validate_receipt(receipt, receipt_id, order):
     return {"data": {**header, "items": [{**fields, "name": name}]}}
 
 
+def match(order, receipt, invoice, invoice_id):
+    # Isolated mode excludes the script directory from Python's import path.
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from match_demo import compare
+
+    line = order["items"][0]
+    header = {key: order[key] for key in (
+        "company", "supplier", "currency", "total_qty", "total_taxes_and_charges",
+        "net_total", "grand_total")}
+    header.update(doctype="Purchase Invoice", name=invoice_id, docstatus=1,
+                  is_return=0, update_stock=0, is_paid=0, status="Unpaid",
+                  outstanding_amount=order["grand_total"])
+    check_fields(invoice, header)
+    items = invoice.get("items")
+    require(isinstance(items, list) and len(items) == 1, "invoice items")
+    row = {key: line[key] for key in (
+        "item_code", "uom", "qty", "rate", "amount", "net_amount")}
+    row.update(doctype="Purchase Invoice Item", parent=invoice_id,
+               parenttype="Purchase Invoice", parentfield="items", idx=1,
+               purchase_order=order["name"], po_detail=line["name"])
+    check_fields(items[0], row)
+    for key, expected in (("purchase_receipt", receipt["name"]),
+                          ("pr_detail", receipt["items"][0]["name"])):
+        require(items[0].get(key) in (None, "", expected), key)
+    accepted, excess, amount = compare(order, dict(header, items=[row]), [receipt])
+    return {"order": order["name"], "receipt": receipt["name"], "invoice": invoice_id,
+            "ordered": line["qty"], "accepted": accepted, "invoiced": row["qty"],
+            "excess_qty": excess, "difference_inr": amount, "review_required": excess > 0}
+
+
 def parse(raw):
     payload = json.loads(raw, parse_int=Decimal, parse_float=Decimal,
                          parse_constant=Decimal, object_pairs_hook=unique_fields)
@@ -95,12 +126,15 @@ def parse(raw):
 
 if __name__ == "__main__":
     try:
-        # NUL separates the two JSON documents without reformatting decimals.
+        # NUL separates the JSON documents without reformatting decimals.
         parts = sys.stdin.read().split("\0")
         require(len(parts) == len(sys.argv) - 2, "document count")
         order = parse(parts[0])
         result = validate(order, *sys.argv[1:3])
-        if len(parts) == 2:
+        if len(parts) == 3:
+            receipt = validate_receipt(parse(parts[1]), sys.argv[3], order, billed=100)
+            result = match(result["data"], receipt["data"], parse(parts[2]), sys.argv[4])
+        elif len(parts) == 2:
             result = validate_receipt(parse(parts[1]), sys.argv[3], order)
         print(json.dumps(result, indent=2))
     except (ValueError, DecimalException, RecursionError):

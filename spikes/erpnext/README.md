@@ -213,5 +213,27 @@ prior billed quantities or link an invoice to a specific PO.
 
 For the [offline demo](../../README.md), invoice.mock.json uses a simulated
 draft invoice with po_detail referencing the PO row. The second receipt
-fixture is also simulated. Verify the invoice mapping against a permitted
-synthetic record before relying on it for live matching.
+fixture is also simulated.
+
+## ERP-04 — Review a submitted, unpaid invoice
+
+Give the reader the ProcureIQ Purchase Invoice Reader role with level 0 Read
+only, scoped by a Purchase Invoice User Permission to the synthetic invoice.
+Run from this directory with the local reader configuration.
+
+```sh
+./verify-access.sh match MAT-PRE-2026-00001 PUR-ORD-2026-00001 ACC-PINV-2026-00001
+```
+
+The arguments identify the receipt, order and invoice in that order.
+Use this check after billing. The earlier receipt command deliberately
+requires the pre-invoice snapshot (0% billed and To Bill).
+
+In this single-line INR example the PO shows 80% received and 100% billed.
+The receipt is Completed with 80 accepted. Its purchase_order_item and the
+invoice's po_detail both reference the same PO row. The unpaid invoice bills
+100 units at ₹50,000 each. The command reports 20 units and ₹10,00,000
+for review. A successful exit means the fixture validated. Check
+`review_required` for the discrepancy. The command only reads the three
+specified records after checking identity. It cannot establish the full
+billing history or place a payment hold.
