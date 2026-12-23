@@ -10,6 +10,13 @@ and delivery plan. The [technology decision](docs/04-architecture/ADR/ADR-002-ap
 explains the proposed stack and alternatives. The runnable proof of concept
 below uses Python and SQLite.
 
+### Database and tenant isolation
+
+The [PostgreSQL design and ERD](docs/05-low-level-design/LLD-01-database.md)
+explain invoice revisions, audit history and tenant boundaries. Run
+`./db/test.sh` with Docker to test the migration, two-tenant isolation and
+competing reservations in a disposable PostgreSQL instance.
+
 ## Start here — From invoice discrepancy to simulated posting
 
 Run the full walkthrough from the repository root with Python 3. It needs no
