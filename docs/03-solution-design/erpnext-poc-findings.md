@@ -87,3 +87,21 @@ contains only validated fields with whole-rupee values normalized to integers.
 POC-02 passed for this scenario. No second order, cross-tenant access or
 write operation was tested. Minimum grants remain unknown. Receipt linkage
 is pending and ADR-001 remains Proposed.
+
+## ERP-03 — First partial receipt
+
+The synthetic scenario changed from 90/10 to 80/20. With all three reader
+roles assigned, `./verify-access.sh receipt MAT-PRE-2026-00001 PUR-ORD-2026-00001`
+returned HTTP 200 for identity, order and receipt. Supplier read still passed
+and Company returned HTTP 403 (exit 4).
+
+The [receipt fixture](../../spikes/erpnext/fixtures/receipt.live.json) shows
+submitted receipt row gbe17aqed5 linked by purchase_order_item to PO row
+dq04a73jba and by purchase_order to PUR-ORD-2026-00001. Stores - AMPL accepted
+80 LAPTOP-001 at INR 50,000 each with zero rejected. The total is INR 4,000,000.
+The live PO reported received_qty 80, per_received 80 and per_billed 0.
+The balance is 20 units worth INR 1,000,000.
+
+POC-03 is partial. Direct ID retrieval does not establish receipt discovery,
+isolation from other receipts, or aggregation after a second delivery.
+No ERP writes were attempted by the integration.

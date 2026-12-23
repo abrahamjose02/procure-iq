@@ -1,6 +1,6 @@
-# ERP-01 — Verify one supplier read
+# ERPNext read-only integration spike
 
-This local Bash spike needs curl (tested with 8.14.1), jq (tested with 1.7.1)
+This local Bash spike needs Python 3, curl (tested with 8.14.1), jq (tested with 1.7.1)
 and standard macOS utilities. jq validates JSON types and encodes path segments.
 Run from the repository root. The offline suite needs no ERP access.
 
@@ -176,8 +176,29 @@ projection=$(./verify-access.sh po "$po_id") &&
 
 Review this file before staging. Never save raw HTTP responses. The supplied
 order.mock.json uses invented IDs. The child name identifies a specific PO row
-even when future orders contain repeated item codes. Receipt linkage awaits ERP-03.
+even when future orders contain repeated item codes. See ERP-03 below for receipt linkage.
 After permission changes rerun read and denied to check for access regressions.
 
 References: [Item](https://docs.frappe.io/erpnext/item) and
 [Purchase Order](https://docs.frappe.io/erpnext/purchase-order).
+
+## ERP-03 — First partial receipt
+
+From the submitted PO in Desk, create a Purchase Receipt for 80 accepted,
+zero rejected at Stores - AMPL. Leave 20 outstanding and invoicing pending.
+For the synthetic reader, configure a level 0 Read-only rule on Purchase
+Receipt for ProcureIQ Purchase Receipt Reader. Set a User Permission for
+the receipt ID before assigning the role. Preserve the supplier and PO restrictions.
+
+Run from spikes/erpnext with the existing private configuration.
+
+```bash
+./test-access.sh
+./verify-access.sh receipt MAT-PRE-2026-00001 PUR-ORD-2026-00001
+```
+
+The command checks identity and fetches the PO and receipt by ID using GET.
+Exit 0 emits only the validated receipt projection. Exit 8 includes scenario
+mismatches. This check expects the first delivery snapshot, including 80%
+received and 0% billed. A later receipt or invoice requires a separate check.
+The two GETs are independent reads. Rerun if an update occurs between them.
