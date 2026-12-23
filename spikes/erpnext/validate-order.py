@@ -114,10 +114,14 @@ def match(order, receipt, invoice, invoice_id, second=None):
     receipts = [receipt]
     if second:
         require(second["items"][0]["name"] != receipt["items"][0]["name"], "duplicate row")
+        modified = invoice.get("modified")
+        require(isinstance(modified, str) and re.fullmatch(
+            r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d{1,6})?", modified), "invoice modified")
         receipts.append(second)
     accepted, excess, amount = compare(order, dict(header, items=[row]), receipts)
     return {"order": order["name"], "receipt": receipt["name"], "invoice": invoice_id,
-            **({"second_receipt": second["name"]} if second else {}),
+            **({"second_receipt": second["name"], "invoice_modified": modified,
+                "total_inr": header["grand_total"], "order_line": line["name"]} if second else {}),
             "ordered": line["qty"], "accepted": accepted, "invoiced": row["qty"],
             "excess_qty": excess, "difference_inr": amount, "review_required": excess > 0}
 

@@ -1,3 +1,4 @@
+from approval import Principal
 import json
 import unittest
 from unittest.mock import Mock
@@ -16,7 +17,7 @@ class ReviewTests(unittest.TestCase):
         self.act("open", 0)
 
     def act(self, action, version, actor="Ana", note="Reviewed delivery"):
-        update(self.db, action, "PI", actor, note, version, self.fetch)
+        update(self.db, action, "PI", actor, note, version, self.fetch, Principal(actor, "analyst"))
 
     def test_repeat_and_stale(self):
         self.act("open", 0)

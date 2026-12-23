@@ -1,4 +1,4 @@
-"""Local ERP-05 review journal for the single-line ERPNext spike."""
+"""Local review and approval journal for the single-line ERPNext spike."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -8,6 +8,7 @@ import re
 import sqlite3
 import subprocess
 
+from approval import Principal, authenticate, enroll, transition
 from match_demo import compare, load
 
 ROOT = Path(__file__).resolve().parent
@@ -36,7 +37,10 @@ def live(receipt, order, invoice, *second):
     return json.loads(result.stdout)
 
 
-def update(db, action, invoice, actor, note, version, fetch):
+def update(db, action, invoice, actor, note, version, fetch, user=None):
+    if action != "open" and (user is None or actor != user.name or
+            (action in ("claim", "resolve", "reject") and user.role != "analyst")):
+        raise ValueError("Unauthorized reviewer")
     if not re.fullmatch(r"[A-Za-z0-9_.@-]{1,100}", actor):
         raise ValueError("Supply a reviewer name without spaces")
     if not note.strip() or not note.isprintable() or len(note) > 500:
@@ -58,7 +62,7 @@ def update(db, action, invoice, actor, note, version, fetch):
                 raise ValueError("Missing or stale review. Check history first")
             previous = events[-1]
             evidence = json.loads(previous["evidence"])
-            if action == "claim" and previous["state"] == "OPEN":
+            if action == "claim" and previous["state"] in ("OPEN", "NEEDS_REVIEW"):
                 state = "IN_REVIEW"
             elif (action in ("reject", "resolve") and previous["state"] == "IN_REVIEW"
                   and previous["actor"] == actor):
@@ -75,11 +79,25 @@ def update(db, action, invoice, actor, note, version, fetch):
                         raise ValueError("The discrepancy is still open")
                     state = "RESOLVED"
                 evidence = fresh
+            elif action in ("submit", "approve", "decline", "verify") and user:
+                try:
+                    state = transition(action, events, user, fetch)
+                except subprocess.CalledProcessError as error:
+                    if error.returncode != 8:
+                        raise
+                    state = "NEEDS_REVIEW"
+                if state is None:
+                    return
+                if state == "NEEDS_REVIEW":
+                    note = "Evidence changed or failed validation during " + action
             else:
                 raise ValueError("Invalid transition or reviewer")
         db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)",
                    (invoice, len(events) + 1, datetime.now(timezone.utc).isoformat(),
                     state, actor, note.strip(), json.dumps(evidence)))
+
+    if state == "NEEDS_REVIEW":
+        raise ValueError("Approval invalidated. Review the evidence again")
 
 
 def show(db, invoice=None):
@@ -90,7 +108,7 @@ def show(db, invoice=None):
     else:
         rows = db.execute("""SELECT * FROM events e WHERE version =
             (SELECT MAX(version) FROM events WHERE invoice=e.invoice)
-            AND state IN ('OPEN','IN_REVIEW') ORDER BY at""").fetchall()
+            AND state IN ('OPEN','IN_REVIEW','RESOLVED','PENDING_APPROVAL','NEEDS_REVIEW') ORDER BY at""").fetchall()
         if not rows:
             print("No active reviews")
     for row in rows:
@@ -99,24 +117,40 @@ def show(db, invoice=None):
         print(json.dumps(event, indent=2))
 
 
-def demo():
+def demo(approval=False):
     db = journal(":memory:")
     order, bill = load("order.live.json"), load("invoice.mock.json")
+    if approval:
+        bill["docstatus"] = 1
     receipts = [load("receipt.live.json")]
     invoice = bill["name"]
 
     def snapshot():
         accepted, excess, amount = compare(order, bill, receipts)
         return dict(invoice=invoice, order=order["name"], receipt=receipts[0]["name"],
-                    receipts=[r["name"] for r in receipts], ordered=order["total_qty"],
+                    **(dict(second_receipt=receipts[1]["name"], invoice_modified="2026-12-23 22:57:19",
+                            total_inr=bill["grand_total"]) if approval and len(receipts) == 2 else {}),
+                    ordered=order["total_qty"],
                     invoiced=bill["total_qty"], accepted=accepted, excess_qty=excess,
                     difference_inr=amount, review_required=excess > 0)
 
-    print("Offline simulation • draft invoice and simulated second delivery")
+    print("Offline simulation • synthetic invoice and second delivery")
     update(db, "open", invoice, "matcher", REASON, 0, snapshot)
-    update(db, "claim", invoice, "analyst", "Request proof of delivery for 20 laptops", 1, snapshot)
+    analyst = Principal("analyst", "analyst")
+    update(db, "claim", invoice, analyst.name, "Request proof of delivery for 20 laptops", 1, snapshot, analyst)
     receipts.append(load("receipt.second.mock.json"))
-    update(db, "resolve", invoice, "analyst", "Second receipt accounts for all 20 laptops", 2, snapshot)
+    update(db, "resolve", invoice, "analyst", "Second receipt accounts for all 20 laptops", 2, snapshot, analyst)
+    if approval:
+        manager = Principal("manager", "manager", 5000000)
+        update(db, "submit", invoice, analyst.name, "Submit reconciled invoice", 3, snapshot, analyst)
+        try:
+            update(db, "approve", invoice, analyst.name, "Self-approval", 4, snapshot, analyst)
+        except ValueError as error:
+            print("Blocked:", error)
+        update(db, "approve", invoice, manager.name, "Reviewed both receipts", 4, snapshot, manager)
+        for row in history(db, invoice):
+            print(row["version"], row["state"], row["actor"], row["note"])
+        return
     show(db, invoice)
 
 
@@ -124,8 +158,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("demo")
+    commands.add_parser("approval-demo")
+    setup = commands.add_parser("setup")
+    setup.add_argument("analyst")
+    setup.add_argument("manager")
+    setup.add_argument("limit_inr", type=int)
     commands.add_parser("queue")
-    for action in ("open", "history", "claim", "reject", "resolve"):
+    for action in ("open", "history", "claim", "reject", "resolve", "submit", "approve", "decline", "verify"):
         cmd = commands.add_parser(action)
         cmd.add_argument("invoice")
         if action == "open":
@@ -134,14 +173,20 @@ def main():
         elif action != "history":
             cmd.add_argument("version", type=int)
             cmd.add_argument("actor")
-            cmd.add_argument("note")
+            if action == "verify":
+                cmd.set_defaults(note="Recheck approval")
+            else:
+                cmd.add_argument("note")
             if action == "resolve":
                 cmd.add_argument("second_receipt")
     args = parser.parse_args()
-    if args.action == "demo":
-        return demo()
+    if args.action in ("demo", "approval-demo"):
+        return demo(args.action == "approval-demo")
     os.umask(0o077)
     STORE.parent.mkdir(exist_ok=True)
+    accounts = STORE.parent / "accounts.json"
+    if args.action == "setup":
+        return enroll(accounts, args.analyst, args.manager, args.limit_inr)
     db = journal(STORE)
     if args.action == "queue":
         return show(db)
@@ -149,12 +194,17 @@ def main():
         update(db, "open", args.invoice, "matcher", REASON, 0,
                lambda: live(args.receipt, args.order, args.invoice))
     elif args.action != "history":
+        user = authenticate(accounts, args.actor)
+
         def refresh():
-            original = json.loads(history(db, args.invoice)[0]["evidence"])
+            events = history(db, args.invoice)
+            original = json.loads(events[0]["evidence"])
             extra = [args.second_receipt] if args.action == "resolve" else []
+            if args.action in ("submit", "approve", "decline", "verify"):
+                extra = [json.loads(events[-1]["evidence"])["second_receipt"]]
             return live(original["receipt"], original["order"], args.invoice, *extra)
 
-        update(db, args.action, args.invoice, args.actor, args.note, args.version, refresh)
+        update(db, args.action, args.invoice, args.actor, args.note, args.version, refresh, user)
     show(db, args.invoice)
 
 

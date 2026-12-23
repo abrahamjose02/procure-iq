@@ -259,6 +259,7 @@ python3 review.py queue
 python3 review.py history "$invoice"
 ```
 
+Configure the local accounts once as described in [ERP-06](#erp-06--independent-approval).
 Use the latest version from history for each decision. For example, an analyst
 can claim version 1 and request delivery evidence.
 
@@ -282,5 +283,52 @@ a local review decision. Neither outcome approves, cancels or pays an invoice.
 
 The local SQLite journal in `.reviews/` records UTC time, reviewer label,
 note, version and matching evidence per event. Use synthetic notes only.
-Labels are self-reported. Anyone with database access can edit the file.
-Production use would require authenticated identities and protected audit storage.
+
+## ERP-06 — Independent approval
+
+Run `python3 review.py approval-demo` for a standalone simulation. It models
+a submitted invoice using the offline fixture. No accounts or ERP access are needed.
+
+For the persistent workflow, a trusted operator provisions one analyst and one
+AP manager on a private workstation before the first claim. Use distinct
+lowercase IDs and separate passphrases of at least 12 characters. Each person
+enters their own passphrase at the prompt. Setup refuses to overwrite accounts.
+
+```sh
+python3 review.py setup ana sam 5000000
+```
+
+The final argument sets the manager's delegated limit in whole INR. This
+example covers the full ₹50,00,000 invoice. The ₹10,00,000 discrepancy is
+only the amount under investigation. No company-wide threshold is assumed.
+
+After ERP-05 resolution, use the latest event version for each command.
+The example assumes a case resolved at version 3. The resolving analyst
+submits it and the manager inspects the evidence before deciding.
+
+```sh
+python3 review.py submit "$invoice" 3 ana "Reconciled both deliveries"
+python3 review.py queue
+python3 review.py history "$invoice"
+python3 review.py approve "$invoice" 4 sam "Verified 100 accepted against 100 billed"
+python3 review.py verify "$invoice" 5 sam
+```
+
+Alternatively, at version 4 the manager can run
+`python3 review.py decline "$invoice" 4 sam "Supporting documents incomplete"`.
+Decline ends this case. The journal retains the decision, actor, UTC timestamp,
+reason and evidence. A second decision against the same version fails.
+
+Submission, decision and explicit verification re-read the ERP records.
+Changed match evidence or invoice modification time sends the case to
+`NEEDS_REVIEW`. Claim it again and repeat reconciliation. Transport failures
+block the operation. History alone cannot establish current validity.
+Checks run on demand and cannot prevent concurrent changes inside ERPNext.
+Older resolved snapshots without an invoice revision cannot authorize approval.
+
+This single-company CLI assumes a trusted local operator. The account file
+and SQLite journal are private to the OS user and excluded from Git. Anyone
+with filesystem control can alter them or bypass the CLI. Queue and history
+use OS file access. Production deployment would need a separate identity
+service, tenant enforcement and protected audit storage. Approval records
+a local decision only. No posting or payment is performed.

@@ -37,5 +37,13 @@ The timeline preserves the original ₹10,00,000 and shows why the remaining
 difference falls to zero. This simulation runs in memory. See the
 [review guide](spikes/erpnext/README.md#erp-05--exception-review) for the persistent queue.
 
+## Demo — Who can approve the invoice?
+
+Run `python3 spikes/erpnext/review.py approval-demo` from the repository root.
+The analyst reconciles two deliveries, submits the invoice and attempts
+self-approval. The workflow blocks that attempt, then records the independent
+manager’s decision for ₹50,00,000. The demo runs in memory with synthetic
+identities and makes no ERP writes. See the [approval guide](spikes/erpnext/README.md#erp-06--independent-approval).
+
 See the [integration guide](spikes/erpnext/README.md) for the API checks
 and the [findings](docs/03-solution-design/erpnext-poc-findings.md) for live evidence and limitations.

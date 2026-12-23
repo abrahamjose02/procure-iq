@@ -206,7 +206,7 @@ reject_match line '.data.items[0].po_detail="other"'
 reject_match receipt '.data.items[0].pr_detail="other"'
 reject_match extra '.data.items += .data.items'
 reject_match quantity '.data.items[0].qty=80'
-cp bill response
+jq '.data.modified="2026-12-23 22:57:19.123456"' bill >response
 check match-duplicate 2 0 "${match_args[@]}" PR-TEST-001
 jq '.data |= (.name="PR-TEST-002" | .total_qty=20 | .grand_total=1000000 |
   .net_total=1000000 | .items[0] |= (.name="second-row" | .parent="PR-TEST-002" |
@@ -215,3 +215,6 @@ check match-stale 8 5 "${match_args[@]}" PR-TEST-002
 jq '.data |= (.per_received=100 | .per_billed=100 | .items[0].received_qty=100)' order.mock.json >order-response
 check match-complete 0 5 "${match_args[@]}" PR-TEST-002
 jq -e '.accepted==100 and .difference_inr==0 and .review_required==false' result >/dev/null
+jq -e '.total_inr==5000000 and .invoice_modified=="2026-12-23 22:57:19.123456"' result >/dev/null
+cp bill response
+check match-missing-revision 8 5 "${match_args[@]}" PR-TEST-002
