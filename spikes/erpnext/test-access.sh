@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp fixtures/order.mock.json validate-order.py verify-access.sh .env.example "$tmp/"
+cp fixtures/receipt.mock.json fixtures/order.mock.json validate-order.py verify-access.sh .env.example "$tmp/"
 cd "$tmp"
 umask 077
 # No live configuration copied. The fake curl checks stdin and arguments.
@@ -35,10 +35,14 @@ case "$url" in
     esac ;;
   http://localhost:8080/api/resource/Purchase%20Order/PO-TEST-001)
     case $scenario in
+      receipt-*) cat order-response; echo 200 ;;
       po-denied) echo '{"exc_type":"PermissionError"}'; echo 403 ;;
       po-missing) echo '{"exc_type":"DoesNotExistError"}'; echo 404 ;;
       *) cat response; echo 200 ;;
     esac ;;
+  http://localhost:8080/api/resource/Purchase%20Receipt/PR-TEST-001)
+    if [[ $scenario == receipt-denied ]]; then echo '{"exc_type":"PermissionError"}'; echo 403
+    else cat response; echo 200; fi ;;
   http://localhost:8080/api/resource/Supplier/TEST%201)
     case $scenario in
       badsupplier) echo '{"data":{}}' ;;
@@ -130,3 +134,28 @@ reject_order po-rate '.data.items[0].rate="50000"'
 reject_order po-amount '.data.items[0].amount=1'
 sed 's/50000\.00,/50000.00000000000000001,/' order.mock.json >response
 check po-precision 8 2 po PO-TEST-001
+
+receipt_args=(receipt PR-TEST-001 PO-TEST-001)
+check receipt-path 2 0 receipt ../bad PO-TEST-001
+jq '.data |= (.per_received=80 | .per_billed=0 | .items[0].received_qty=80)' order.mock.json >order-response
+check receipt-denied 4 3 "${receipt_args[@]}"
+jq --arg hidden "$marker" '.data.owner=$hidden | .data.items[0].private=$hidden' receipt.mock.json >response
+check receipt-success 0 3 "${receipt_args[@]}"
+jq -e --slurpfile expected receipt.mock.json '. == $expected[0]' result >/dev/null
+reject_receipt() {
+  jq "$2" receipt.mock.json >response
+  check "receipt-$1" 8 3 "${receipt_args[@]}"
+  [[ ! -s result ]]
+}
+reject_receipt draft '.data.docstatus=0'
+reject_receipt return '.data.is_return=1'
+reject_receipt supplier '.data.supplier="Other"'
+reject_receipt order '.data.items[0].purchase_order="Other"'
+reject_receipt line '.data.items[0].purchase_order_item="Other"'
+reject_receipt rejected '.data.items[0].rejected_qty=20'
+reject_receipt quantity '.data.items[0].qty=100'
+reject_receipt total '.data.grand_total=5000000'
+reject_receipt extra '.data.items += .data.items'
+reject_receipt warehouse '.data.items[0].warehouse="Other"'
+jq ".data.per_received=100" order-response >changed && mv changed order-response
+reject_receipt progress '.'

@@ -1,0 +1,37 @@
+{
+  "data": {
+    "doctype": "Purchase Receipt",
+    "name": "PR-TEST-001",
+    "docstatus": 1,
+    "is_return": 0,
+    "status": "To Bill",
+    "total_qty": 80,
+    "company": "Apex Manufacturing Pvt Ltd",
+    "supplier": "TEST 1",
+    "currency": "INR",
+    "total_taxes_and_charges": 0,
+    "net_total": 4000000,
+    "grand_total": 4000000,
+    "items": [
+      {
+        "doctype": "Purchase Receipt Item",
+        "parent": "PR-TEST-001",
+        "parenttype": "Purchase Receipt",
+        "parentfield": "items",
+        "idx": 1,
+        "purchase_order": "PO-TEST-001",
+        "purchase_order_item": "line-test-1",
+        "item_code": "LAPTOP-001",
+        "uom": "Nos",
+        "warehouse": "Stores - AMPL",
+        "received_qty": 80,
+        "qty": 80,
+        "rejected_qty": 0,
+        "rate": 50000,
+        "amount": 4000000,
+        "net_amount": 4000000,
+        "name": "receipt-test-1"
+      }
+    ]
+  }
+}
